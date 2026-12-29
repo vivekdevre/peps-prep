@@ -1,77 +1,182 @@
-import { useRef, useState } from 'react'
-import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, Headphones, LockKeyhole, Menu, Pause, Play, RotateCcw, Sparkles, Stethoscope, Volume2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, Headphones, LockKeyhole, Menu, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Stethoscope, Volume2 } from 'lucide-react'
+import { audioAsset, questions, sources, topics, type QuizQuestion, type Topic } from './content/chapter01'
 
-type Tab = 'overview' | 'deck' | 'audio' | 'quiz'
-const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
-  { id: 'overview', label: 'Overview', icon: BookOpen }, { id: 'deck', label: 'Visual guide', icon: Activity },
-  { id: 'audio', label: 'Audio lesson', icon: Headphones }, { id: 'quiz', label: 'Knowledge check', icon: CircleHelp },
+type Tab = 'overview' | 'guide' | 'quiz'
+const navItems: { id: Tab; label: string; icon: typeof BookOpen }[] = [
+  { id: 'overview', label: 'Chapter overview', icon: BookOpen },
+  { id: 'guide', label: 'Visual guide', icon: Activity },
+  { id: 'quiz', label: 'Knowledge check', icon: CircleHelp },
 ]
-const questions = [
-  { stem: 'How many stations make up the PEPS examination?', options: ['10 stations', '12 stations', '14 stations', '16 stations'], correct: 1, why: 'PEPS includes 10 patient encounter stations and 2 performance skills stations.' },
-  { stem: 'Which statement about the 10 patient encounters is accurate?', options: ['All 10 are scored', 'Two are unscored', 'One is unscored, and you will not know which', 'Only the first 9 are scored'], correct: 2, why: 'One encounter is used for data collection. Treat every station as if it counts.' },
-  { stem: 'What share of the blueprint is clinical assessment plus management and documentation?', options: ['42%', '50%', '54%', '67%'], correct: 2, why: 'Clinical assessment and interpretation account for 29%; management and documentation account for 25%.' },
-  { stem: 'What is the standard station rhythm described in the chapter?', options: ['5 minutes prepare, 10 minutes work, 5 minutes break', '3 minutes prepare, 15 minutes work, 4 minutes break', '3 minutes prepare, 12 minutes work, 5 minutes break', '15 minutes prepare, 3 minutes work, 4 minutes break'], correct: 1, why: 'The chapter describes 3 minutes of observation, a 15-minute exam cycle, and a 4-minute break.' },
-  { stem: 'When documenting a referral, what details should you include?', options: ['The specialty only', 'The reason only', 'Who, why, and a specific timeframe', 'A general note to follow up'], correct: 2, why: 'A complete referral names the specialist, the reason for referral, and a specific timeframe.' },
-]
-const slides = [
-  { eyebrow: 'CHAPTER 01  /  EXAM ORIENTATION', title: 'What does the NBEO Part III exam cover?', sub: 'Patient Encounters and Performance Skills (PEPS)', note: 'The final step in the core licensure sequence — and the one that most closely reflects day-to-day patient care.', tag: 'FORMAT  •  BLUEPRINT  •  STRATEGY' },
-  { eyebrow: '01 / KNOW THE CURRENT EXAM', title: 'PEPS is the current Part III format', sub: 'Base your preparation on the current examination — not the retired format.', note: 'Launched in August 2024, PEPS replaced the Clinical Skills Examination (CSE). Verify exam details against current official guidance.', tag: 'STUDY RULE  •  CHECK THE LATEST GUIDANCE' },
-  { eyebrow: '02 / EXAM STRUCTURE', title: '12 stations. Two ways to demonstrate competence.', sub: 'Every station matters — including the one unscored encounter.', note: '10 patient encounters: history, data review, tests, education, assessment & plan. 2 skills stations: anterior and posterior segment.', tag: 'ONE ENCOUNTER IS UNSCORED. YOU WILL NOT KNOW WHICH.' },
-  { eyebrow: '03 / TIMING AT THE TEST CENTER', title: 'A timed, structured day', sub: 'Build a steady rhythm: prepare, perform, reset.', note: '3 minutes to prepare · 15 minutes for the station · 4 minutes between stations · 24-minute extended break after cycle eight.', tag: 'PLAN FOR ABOUT 7 HOURS AT THE TEST CENTER' },
-  { eyebrow: '04 / SCORING BLUEPRINT', title: 'Where do the marks come from?', sub: 'Clinical thinking and clear management together carry the largest share.', note: 'Clinical assessment 29% · Management & documentation 25% · Skills 22% · Patient education 13% · Communication & professionalism 11%.', tag: '54%  •  ASSESSMENT + MANAGEMENT & DOCUMENTATION' },
-  { eyebrow: '05 / CLINICAL CATEGORIES', title: 'Know the breadth of the blueprint', sub: 'Three high-weight areas are supported by six additional clinical categories.', note: 'Anterior segment 17% · Posterior segment 16% · Glaucoma 14%. Also: systemic disease, refraction, neuro-ophthalmic disease, contact lenses, binocular vision, and pediatrics.', tag: 'NINE CLINICAL PRESENTATION CATEGORIES' },
-  { eyebrow: '06 / FOUR PRACTICAL HABITS', title: 'Perform like a clinician', sub: 'Make your reasoning visible to the examiner and understandable to the patient.', note: 'Listen first. Think safety. Explain simply. Describe what you see. For urgent referrals, state who, why, and when.', tag: 'CLEAR THINKING  •  SAFE CARE  •  HUMAN COMMUNICATION' },
-  { eyebrow: '07 / YOUR PREPARATION ROADMAP', title: 'Remove surprises. Focus on the patient.', sub: 'Study the format, blueprint, encounters, skills, safety, and exam-day logistics.', note: 'Use official evaluation forms as checklists. Practice complete encounters aloud with a partner and a timer.', tag: 'PEPS PREP  •  CHAPTER 01' },
-  { eyebrow: 'CHAPTER 01 / THE TAKEAWAY', title: 'Be ready for the format. Then focus on the patient.', sub: 'PEPS tests more than procedures.', note: 'Think clearly, act safely, communicate well, and document a sound plan. Walk in ready to use the skills you have built.', tag: 'YOU’VE GOT THIS' },
-]
+const slides = topics.flatMap(topic => topic.subtopics.map((subtopic, index) => ({ topic, subtopic, index })))
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('overview')
-  const [slide, setSlide] = useState(0)
-  const [answer, setAnswer] = useState<number | null>(null)
-  const [question, setQuestion] = useState(0)
-  const [score, setScore] = useState(0)
-  const [answered, setAnswered] = useState(false)
+  const [slideIndex, setSlideIndex] = useState(0)
+  const [questionIndex, setQuestionIndex] = useState(0)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [answers, setAnswers] = useState<boolean[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const q = questions[question]
-  const nextQuestion = () => { if (answer === q.correct) setScore(s => s + 1); setAnswered(false); setAnswer(null); setQuestion(i => i + 1) }
-  const restart = () => { setQuestion(0); setAnswer(null); setAnswered(false); setScore(0) }
-  const selectTab = (id: Tab) => { setTab(id); setMenuOpen(false) }
+  const openGuide = (topicNumber: number, subtopicIndex = 0) => {
+    setSlideIndex((topicNumber - 1) * 2 + subtopicIndex)
+    setTab('guide')
+    setMenuOpen(false)
+  }
+  const chooseTab = (id: Tab) => { setTab(id); setMenuOpen(false) }
+  const advanceQuestion = () => {
+    if (selected === null) return
+    const nextAnswers = [...answers, selected === questions[questionIndex].correctIndex]
+    setAnswers(nextAnswers)
+    setQuestionIndex(index => index + 1)
+    setSelected(null)
+    setChecked(false)
+  }
+  const restartQuiz = () => { setQuestionIndex(0); setSelected(null); setChecked(false); setAnswers([]) }
+
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-      <a className="brand" href="#home" onClick={() => selectTab('overview')}><span className="brand-mark"><Stethoscope size={19}/></span><span>peps<span className="brand-light">prep</span><small>YOUR CLINICAL EDGE</small></span></a>
+      <a className="brand" href="#chapter" onClick={event => { event.preventDefault(); chooseTab('overview') }}>
+        <span className="brand-mark"><Stethoscope size={19}/></span>
+        <span>peps<span className="brand-light">prep</span><small>YOUR CLINICAL EDGE</small></span>
+      </a>
       <div className="side-label">YOUR STUDY ROOM</div>
-      <div className="course-card"><div className="course-art"><span>01</span><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="eye-shape"/></div><div className="course-copy"><span className="chapter-tag">FREE CHAPTER</span><strong>Exam orientation</strong><small>Chapter 01 · 4 study formats</small></div></div>
+      <div className="course-card">
+        <div className="course-art"><span>01</span><div className="course-orbit orbit-one"/><div className="course-orbit orbit-two"/><div className="eye-shape"/></div>
+        <div className="course-copy"><span className="chapter-tag">FREE CHAPTER</span><strong>Exam orientation</strong><small>Chapter 01 · 8 topics</small></div>
+      </div>
       <div className="side-label section-label">CHAPTER CONTENT</div>
-      <nav className="side-nav" aria-label="Chapter content">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} onClick={() => selectTab(t.id)} className={tab === t.id ? 'side-link active' : 'side-link'}><Icon size={17}/><span>{t.label}</span>{t.id === 'quiz' && <span className="nav-count">5</span>}</button> })}</nav>
-      <div className="sidebar-bottom"><div className="upgrade-card"><div className="upgrade-icon"><Sparkles size={16}/></div><strong>Keep your momentum</strong><p>More chapters unlock when you sign in.</p><button onClick={() => alert('Sign-in will be available in a future release.')} className="upgrade-link">Explore your options <ChevronRight size={14}/></button></div><button className="sign-in" onClick={() => alert('Sign-in will be available in a future release.')}><span className="avatar"><LockKeyhole size={14}/></span><span><strong>Sign in</strong><small>Unlock your study library</small></span><ChevronRight size={15}/></button></div>
+      <nav className="side-nav" aria-label="Chapter content">{navItems.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => chooseTab(item.id)} className={tab === item.id ? 'side-link active' : 'side-link'} aria-current={tab === item.id ? 'page' : undefined}><Icon size={17}/><span>{item.label}</span>{item.id === 'guide' ? <span className="nav-count">16</span> : item.id === 'quiz' ? <span className="nav-count">16</span> : null}</button> })}</nav>
+      <div className="sidebar-bottom">
+        <div className="edition-note"><ShieldCheck size={15}/><span>Content follows the supplied Chapter 1 source.</span></div>
+        <button className="sign-in" type="button" disabled aria-disabled="true"><span className="avatar"><LockKeyhole size={14}/></span><span><strong>Sign in</strong><small>Coming in a future release</small></span><ChevronRight size={15}/></button>
+      </div>
     </aside>
     {menuOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
-    <main className="main-area"><header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={20}/></button><div className="breadcrumb">My learning <ChevronRight size={14}/> <span>Chapter 01</span></div><div className="top-actions"><span className="edition-pill"><span/> FREE PREVIEW</span><button className="header-signin" onClick={() => alert('Sign-in will be available in a future release.')}><span className="avatar"><LockKeyhole size={13}/></span> Sign in</button></div></header>
-      <div className="content-wrap"><div className="chapter-heading"><div className="chapter-kicker"><span>CHAPTER 01</span><i/> EXAM ORIENTATION</div><h1>{tab === 'overview' ? 'Know the exam. Own the room.' : tabs.find(t => t.id === tab)?.label}</h1><p>{tab === 'overview' ? 'A clear-eyed guide to the NBEO Part III PEPS examination.' : tab === 'deck' ? 'The chapter, distilled into a visual walkthrough.' : tab === 'audio' ? 'Take the chapter with you. Listen, pause, and pick up where you left off.' : 'A quick check on the ideas that matter most.'}</p></div>
-        <div className="tab-row" role="tablist" aria-label="Chapter study formats">{tabs.map(t => { const Icon = t.icon; return <button role="tab" aria-selected={tab === t.id} key={t.id} className={tab === t.id ? 'tab active-tab' : 'tab'} onClick={() => selectTab(t.id)}><Icon size={16}/>{t.label}</button> })}</div>
-        {tab === 'overview' && <><div className="hero-card"><div className="hero-copy"><span className="hero-eyebrow"><span className="live-dot"/> YOUR FREE CHAPTER</span><h2>Prepare for the<br/><em>person,</em> not just the procedure.</h2><p>PEPS puts clinical reasoning, hands-on skills, and patient communication in the same room. Get familiar with the format, then make every minute count.</p><button className="primary-button" onClick={() => selectTab('quiz')}>Start the knowledge check <ArrowRight size={16}/></button><div className="hero-meta"><span><Clock3 size={14}/> 8 min read</span><i/><span><BookOpen size={14}/> 1 chapter</span><i/><span><AudioLines size={14}/> Audio included</span></div></div><div className="hero-visual"><div className="visual-caption">THE BIG PICTURE <span>01 / 01</span></div><div className="station-ring"><div className="ring ring-a"/><div className="ring ring-b"/><div className="ring-center"><span>PEPS</span><small>12 STATIONS</small></div><div className="ring-node node-top"><strong>10</strong><span>ENCOUNTERS</span></div><div className="ring-node node-right"><strong>2</strong><span>SKILLS</span></div><div className="ring-node node-bottom"><strong>1</strong><span>UNSCORED</span></div><div className="ring-node node-left"><strong>3·15·4</strong><span>MIN RHYTHM</span></div></div><div className="visual-footer"><span>01</span><span>FORMAT / STRUCTURE / FOCUS</span></div></div></div>
-          <div className="section-intro"><div><span className="eyebrow">THE ESSENTIALS</span><h2>Get oriented, then get to work.</h2></div><span className="source-note">A concise read from Chapter 01</span></div>
-          <div className="essentials-grid"><article className="info-card format-card"><div className="card-icon mint-icon"><Activity size={18}/></div><div className="card-heading"><span className="eyebrow">01 / FORMAT</span><span className="card-index">01</span></div><h3>Twelve stations.<br/>One steady rhythm.</h3><p>Ten patient encounters and two skills stations. One encounter is unscored; you won’t know which.</p><div className="mini-stats"><div><strong>10</strong><span>encounters</span></div><div><strong>2</strong><span>skills</span></div><div><strong>~7h</strong><span>at the center</span></div></div></article>
-            <article className="info-card weights-card"><div className="card-icon peach-icon"><Activity size={18}/></div><div className="card-heading"><span className="eyebrow">02 / BLUEPRINT</span><span className="card-index">02</span></div><h3>Clinical thinking carries weight.</h3><p>Assessment and management together make up more than half of the blueprint.</p><div className="weight-list"><div><span>Assessment &amp; interpretation</span><strong>29%</strong><i><b style={{width:'29%'}}/></i></div><div><span>Management &amp; documentation</span><strong>25%</strong><i><b style={{width:'25%'}}/></i></div><div><span>Skills</span><strong>22%</strong><i><b style={{width:'22%'}}/></i></div></div></article>
-            <article className="info-card habits-card"><div className="card-icon lilac-icon"><Sparkles size={18}/></div><div className="card-heading"><span className="eyebrow">03 / YOUR APPROACH</span><span className="card-index">03</span></div><h3>Make good care visible.</h3><p>Four habits turn what you know into a clear, patient-centered performance.</p><ul className="habit-list"><li><span>01</span> Listen first</li><li><span>02</span> Think safety</li><li><span>03</span> Explain simply</li><li><span>04</span> Describe what you see</li></ul></article></div>
-          <div className="callout"><div className="callout-icon"><CheckCircle2 size={19}/></div><div><strong>A detail worth remembering</strong><p>For an urgent referral, name <b>who</b> the patient should see, <b>why</b>, and <b>when</b>. “Refer to ophthalmology” is not specific enough.</p></div><span className="callout-number">01—03</span></div>
-          <div className="footer-disclaimer">PEPS Prep is an independent educational resource and is not affiliated with or endorsed by NBEO. Exam details can change; verify current information with official NBEO guidance.</div>
-        </>}
-        {tab === 'deck' && <div className="deck-view"><div className="deck-toolbar"><span><span className="deck-dot"/> VISUAL GUIDE <b>·</b> CHAPTER 01</span><a href={`${import.meta.env.BASE_URL}assets/PEPS_Chapter_01_Infographic_Deck.pptx`} download><ArrowDownToLine size={15}/> Download original deck</a></div><div className="slide-canvas"><div className="slide-top"><span>{slides[slide].eyebrow}</span><span>PEPS PREP <i/> 2026—27</span></div><div className="slide-main"><div className="slide-copy"><div className="slide-number">0{slide + 1}<span> / 09</span></div><h2>{slides[slide].title}</h2><h3>{slides[slide].sub}</h3><p>{slides[slide].note}</p><div className="slide-tag"><span/> {slides[slide].tag}</div></div><div className="slide-art"><div className="slide-orbit orbit-big"/><div className="slide-orbit orbit-small"/><div className="slide-eye"><i/><span/></div><div className="slide-label label-one">PATIENT<br/>ENCOUNTERS</div><div className="slide-label label-two">PERFORMANCE<br/>SKILLS</div><div className="slide-label label-three">CLINICAL<br/>REASONING</div></div></div><div className="slide-bottom"><span>CHAPTER 01 <i/> EXAM ORIENTATION</span><div><button aria-label="Previous slide" disabled={slide === 0} onClick={() => setSlide(s => s - 1)}><ArrowLeft size={16}/></button><span>{String(slide + 1).padStart(2,'0')} <i>/</i> 09</span><button aria-label="Next slide" disabled={slide === 8} onClick={() => setSlide(s => s + 1)}><ArrowRight size={16}/></button></div></div></div><div className="slide-progress">{slides.map((_,i) => <button key={i} aria-label={`Go to slide ${i+1}`} className={i === slide ? 'progress-active' : ''} onClick={() => setSlide(i)}/>)}</div></div>}
-        {tab === 'audio' && <AudioPanel playing={playing} setPlaying={setPlaying}/>}
-        {tab === 'quiz' && <div className="quiz-layout"><div className="quiz-main">{question < questions.length ? <><div className="quiz-topline"><span><span className="quiz-live"/> KNOWLEDGE CHECK</span><span>{String(question + 1).padStart(2,'0')} <i>/</i> {String(questions.length).padStart(2,'0')}</span></div><div className="quiz-progress">{questions.map((_,i)=><span key={i} className={i < question ? 'done' : i === question ? 'current' : ''}/>)}</div><div className="question-meta">QUESTION {String(question + 1).padStart(2,'0')} <span>·</span> CHAPTER 01</div><h2 className="question-title">{q.stem}</h2><div className="answer-list">{q.options.map((o,i)=><button key={o} disabled={answered} onClick={()=>setAnswer(i)} className={`answer-option ${answer===i?'chosen':''} ${answered && i===q.correct?'answer-correct':''} ${answered && answer===i && i!==q.correct?'answer-wrong':''}`}><span className="answer-letter">{String.fromCharCode(65+i)}</span><span>{o}</span>{answered && i===q.correct && <Check size={17}/>}</button>)}</div>{answered && <div className={answer===q.correct?'explanation correct-explanation':'explanation'}><strong>{answer===q.correct?'That’s right.':'Not quite.'}</strong><span>{q.why}</span></div>}<button className="primary-button quiz-submit" disabled={answer===null && !answered} onClick={()=>answered?nextQuestion():setAnswered(true)}>{answered?(question===questions.length-1?'See your results':'Next question'): 'Check answer'} <ArrowRight size={16}/></button></> : <div className="quiz-result"><div className="result-icon"><CheckCircle2 size={30}/></div><span className="eyebrow">CHAPTER 01 / COMPLETE</span><h2>Nice work showing up.</h2><p>You answered <strong>{score} of {questions.length}</strong> questions correctly.</p><div className="result-score"><strong>{Math.round(score/questions.length*100)}<small>%</small></strong><span>CHAPTER RECALL</span></div><button className="primary-button" onClick={restart}><RotateCcw size={15}/> Try again</button><button className="text-button" onClick={()=>selectTab('overview')}>Back to chapter overview <ArrowRight size={14}/></button></div>}</div><aside className="quiz-aside"><div className="aside-icon"><CircleHelp size={19}/></div><span className="eyebrow">A QUICK CHECK-IN</span><h3>Recall builds<br/>confidence.</h3><p>This short quiz covers the format, timing, blueprint, and encounter strategy from Chapter 01.</p><div className="aside-fact"><span>01</span><div><strong>5 questions</strong><small>About 2 minutes</small></div></div><div className="aside-fact"><span>02</span><div><strong>Learn as you go</strong><small>Every answer has context</small></div></div><div className="aside-note"><Sparkles size={15}/> Take a breath. Read each prompt carefully.</div></aside></div>}
-      </div><footer className="page-footer"><span>PEPS PREP <i/> CHAPTER 01</span><span>Made for the moments that matter.</span></footer></main></div>
+
+    <main className="main-area">
+      <header className="topbar">
+        <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={20}/></button>
+        <div className="breadcrumb">My learning <ChevronRight size={14}/> <span>Chapter 01</span></div>
+        <div className="top-actions"><span className="edition-pill"><span/> FREE PREVIEW</span><button className="header-signin" type="button" disabled><span className="avatar"><LockKeyhole size={13}/></span> Sign in</button></div>
+      </header>
+
+      <div className="content-wrap">
+        <div className="chapter-heading">
+          <div className="chapter-kicker"><span>CHAPTER 01</span><i/> EXAM ORIENTATION</div>
+          <h1>{tab === 'overview' ? 'Know the exam. Own the room.' : tab === 'guide' ? 'The chapter, in 16 focused slides.' : questionIndex < questions.length ? 'Check what you know.' : 'Your chapter check-in.'}</h1>
+          <p>{tab === 'overview' ? 'Eight topics from the supplied chapter, with source links at every step.' : tab === 'guide' ? 'Two subtopics per topic, grounded in the chapter and its cited materials.' : questionIndex < questions.length ? 'Two questions for each of the eight chapter topics.' : 'Review your results by chapter topic.'}</p>
+        </div>
+        <div className="tab-row" role="tablist" aria-label="Chapter study formats">{navItems.map(item => { const Icon = item.icon; return <button role="tab" aria-selected={tab === item.id} key={item.id} className={tab === item.id ? 'tab active-tab' : 'tab'} onClick={() => chooseTab(item.id)}><Icon size={16}/>{item.label}</button> })}</div>
+
+        {tab === 'overview' && <Overview onOpenGuide={openGuide} playing={playing} setPlaying={setPlaying}/>}
+        {tab === 'guide' && <VisualGuide slideIndex={slideIndex} setSlideIndex={setSlideIndex}/>}
+        {tab === 'quiz' && <Quiz index={questionIndex} selected={selected} setSelected={setSelected} checked={checked} setChecked={setChecked} answers={answers} onNext={advanceQuestion} onRestart={restartQuiz} onOpenGuide={openGuide}/>}
+      </div>
+      <footer className="page-footer"><span>PEPS PREP <i/> CHAPTER 01</span><span>Study source: supplied Chapter 1, current as of Aug 2026–May 2027.</span></footer>
+    </main>
+  </div>
 }
 
-function AudioPanel({playing,setPlaying}:{playing:boolean;setPlaying:(v:boolean)=>void}) {
- const audio = useRef<HTMLAudioElement>(null)
- const [position, setPosition] = useState(() => Number(window.localStorage.getItem('peps-prep:chapter-01-audio-position') || 0))
- const [duration, setDuration] = useState(0)
- const [rate, setRate] = useState(1)
- const format = (seconds:number) => `${Math.floor(seconds/60).toString().padStart(2,'0')}:${Math.floor(seconds%60).toString().padStart(2,'0')}`
- const toggle = async () => { if (!audio.current) return; if (audio.current.paused) { try { await audio.current.play(); setPlaying(true) } catch { setPlaying(false) } } else { audio.current.pause(); setPlaying(false) } }
- const changeRate = () => { const next = rate >= 2 ? 0.75 : rate + 0.25; setRate(next); if (audio.current) audio.current.playbackRate = next }
- return <div className="audio-layout"><section className="audio-card"><div className="audio-card-head"><span className="audio-kicker"><AudioLines size={15}/> CHAPTER AUDIO</span><span className="audio-duration">~ 7 MIN</span></div><div className="audio-art"><div className="audio-art-grain"/><div className="audio-wave"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="audio-art-title"><span>PEPS PREP <i/> FIELD NOTES 01</span><strong>What to expect<br/>on exam day.</strong><small>CHAPTER 01 / NARRATED OVERVIEW</small></div><div className="audio-art-orbit"><span/></div></div><div className="player"><div className="player-time"><span>{format(position)}</span><span>{format(duration)}</span></div><input aria-label="Audio position" type="range" min="0" max={duration || 1} value={Math.min(position,duration || 1)} onChange={e=>{const v=Number(e.target.value);setPosition(v);if(audio.current)audio.current.currentTime=v}}/><div className="player-controls"><button aria-label="Playback speed" className="speed-button" onClick={changeRate}>{rate}×</button><button aria-label={playing?'Pause':'Play'} className="play-button" onClick={toggle}>{playing?<Pause size={19} fill="currentColor"/>:<Play size={19} fill="currentColor"/>}</button><Volume2 size={17}/></div></div><audio ref={audio} preload="metadata" src={`${import.meta.env.BASE_URL}assets/chapter-01-audio.mp3`} onLoadedMetadata={e=>{setDuration(e.currentTarget.duration);e.currentTarget.currentTime=position}} onTimeUpdate={e=>{const v=e.currentTarget.currentTime;setPosition(v);window.localStorage.setItem('peps-prep:chapter-01-audio-position',String(v))}} onEnded={()=>setPlaying(false)}/><div className="audio-notice"><span><CheckCircle2 size={15}/></span> Your place is saved on this device while you listen.</div></section><aside className="audio-details"><span className="eyebrow">YOUR AUDIO OVERVIEW</span><h2>Get the lay of the land.</h2><p>A concise spoken tour of Chapter 01, from the 12-station format to the habits that help you stay present with your patient.</p><div className="audio-detail-row"><span>01</span><div><strong>Format &amp; timing</strong><small>The station rhythm and exam day</small></div></div><div className="audio-detail-row"><span>02</span><div><strong>What is assessed</strong><small>Blueprint domains at a glance</small></div></div><div className="audio-detail-row"><span>03</span><div><strong>Practical approach</strong><small>Four habits to carry with you</small></div></div><div className="transcript-note"><span><BookOpen size={16}/></span><div><strong>Prefer to read?</strong><small>The overview covers the chapter essentials.</small></div></div></aside></div>
+function SourceLinks({ ids, locator, compact = false }: { ids: string[]; locator: string; compact?: boolean }) {
+  return <div className={compact ? 'source-block source-compact' : 'source-block'}>
+    <div className="source-locator"><BookOpen size={13}/> <span>Chapter 1 · {locator}</span></div>
+    <div className="source-links"><span>Official sources cited in the chapter:</span>{ids.map(id => <a key={id} href={sources[id].url} target="_blank" rel="noreferrer">{sources[id].title}<ArrowDown size={11}/></a>)}</div>
+  </div>
+}
+
+function Overview({ onOpenGuide, playing, setPlaying }: { onOpenGuide: (topicNumber: number, subtopicIndex?: number) => void; playing: boolean; setPlaying: (playing: boolean) => void }) {
+  return <>
+    <section className="hero-card">
+      <div className="hero-copy"><span className="hero-eyebrow"><span className="live-dot"/> FREE CHAPTER / SOURCE-GROUNDED</span><h2>Prepare for the<br/><em>person,</em> not just the procedure.</h2><p>Chapter 1’s exam format, blueprint, encounters, skills, safety, results, and preparation—organized into eight topics with the chapter’s cited sources.</p><button className="primary-button" onClick={() => onOpenGuide(1)}>Explore the visual guide <ArrowRight size={16}/></button><div className="hero-meta"><span><BookOpen size={14}/> 8 topics</span><i/><span><Activity size={14}/> 16 visual slides</span><i/><span><CircleHelp size={14}/> 16 questions</span></div></div>
+      <div className="hero-visual"><div className="visual-caption">CHAPTER MAP <span>01 / 08 TOPICS</span></div><div className="topic-map"><div className="map-ring map-ring-one"/><div className="map-ring map-ring-two"/><div className="map-center"><span>PEPS</span><small>CHAPTER 01</small></div>{topics.map((topic, index) => <button key={topic.id} className={`map-node map-node-${index + 1}`} onClick={() => onOpenGuide(topic.number)} aria-label={`Open topic ${topic.number}: ${topic.title}`}>{String(topic.number).padStart(2, '0')}</button>)}</div><div className="visual-footer"><span>FORMAT / CLINICAL PRACTICE / PREPARATION</span><span>8 × 2</span></div></div>
+    </section>
+
+    <AudioLesson playing={playing} setPlaying={setPlaying}/>
+
+    <section className="section-intro"><div><span className="eyebrow">EIGHT TOPICS FROM CHAPTER 1</span><h2>Follow the chapter, topic by topic.</h2></div><span className="source-note">Each topic links back to the book section and source material.</span></section>
+    <div className="topic-grid">{topics.map(topic => <TopicCard key={topic.id} topic={topic} onOpenGuide={onOpenGuide}/>)}</div>
+    <div className="edition-disclaimer"><ShieldCheck size={17}/><p><strong>Independent study resource.</strong> PEPS Prep is not affiliated with or endorsed by NBEO. Chapter 1 states its exam details are current for the August 2026 to May 2027 administration. Confirm current information with the linked NBEO materials before using it for registration or exam-day planning.</p></div>
+  </>
+}
+
+function TopicCard({ topic, onOpenGuide }: { topic: Topic; onOpenGuide: (topicNumber: number, subtopicIndex?: number) => void }) {
+  return <article className="topic-card">
+    <div className="topic-card-head"><span className="topic-number">{String(topic.number).padStart(2, '0')}</span><span className="eyebrow">TOPIC {String(topic.number).padStart(2, '0')} / 08</span><ChevronRight size={16}/></div>
+    <h3>{topic.title}</h3>
+    <div className="subtopic-list">{topic.subtopics.map((subtopic, index) => <button key={subtopic.title} className="subtopic-item" onClick={() => onOpenGuide(topic.number, index)}><span>{String(index + 1).padStart(2, '0')}</span><span><strong>{subtopic.title}</strong><small>{subtopic.summary}</small></span><ArrowRight size={14}/></button>)}</div>
+    <SourceLinks ids={topic.sourceIds} locator={topic.locator} compact/>
+  </article>
+}
+
+function AudioLesson({ playing, setPlaying }: { playing: boolean; setPlaying: (playing: boolean) => void }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const [position, setPosition] = useState(() => Number(window.localStorage.getItem('peps-prep:chapter-01-audio-position') || 0))
+  const [duration, setDuration] = useState(0)
+  const [rate, setRate] = useState(1)
+  useEffect(() => () => { audio.current?.pause(); setPlaying(false) }, [setPlaying])
+  const format = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
+  const toggle = async () => {
+    if (!audio.current) return
+    if (audio.current.paused) { try { await audio.current.play(); setPlaying(true) } catch { setPlaying(false) } }
+    else { audio.current.pause(); setPlaying(false) }
+  }
+  const changeRate = () => { const next = rate >= 2 ? 0.75 : rate + 0.25; setRate(next); if (audio.current) audio.current.playbackRate = next }
+  return <section className="audio-panel" aria-label="Chapter audio lesson">
+    <div className="audio-panel-heading"><span className="audio-icon"><Headphones size={17}/></span><div><span className="eyebrow">LISTEN TO CHAPTER 01</span><strong>Prefer to listen? The chapter audio is here.</strong></div><span className="audio-estimate">NARRATED CHAPTER</span></div>
+    <div className="audio-player-row"><button className="play-button" aria-label={playing ? 'Pause chapter audio' : 'Play chapter audio'} onClick={toggle}>{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}</button><div className="audio-timeline"><div className="player-time"><span>{format(position)}</span><span>{format(duration)}</span></div><input aria-label="Audio position" type="range" min="0" max={duration || 1} value={Math.min(position, duration || 1)} onChange={event => { const value = Number(event.target.value); setPosition(value); if (audio.current) audio.current.currentTime = value }}/></div><button className="speed-button" onClick={changeRate} aria-label={`Playback speed ${rate} times`}>{rate}×</button><Volume2 className="volume-icon" size={16}/></div>
+    <audio ref={audio} preload="metadata" src={`${import.meta.env.BASE_URL}${audioAsset}`} onLoadedMetadata={event => { setDuration(event.currentTarget.duration); event.currentTarget.currentTime = position }} onTimeUpdate={event => { const value = event.currentTarget.currentTime; setPosition(value); window.localStorage.setItem('peps-prep:chapter-01-audio-position', String(value)) }} onEnded={() => setPlaying(false)}/>
+  </section>
+}
+
+function VisualGuide({ slideIndex, setSlideIndex }: { slideIndex: number; setSlideIndex: (index: number) => void }) {
+  const slide = slides[slideIndex]
+  const move = (direction: number) => setSlideIndex(Math.max(0, Math.min(slides.length - 1, slideIndex + direction)))
+  return <section className="guide-view">
+    <div className="guide-toolbar"><span><span className="deck-dot"/> VISUAL GUIDE <b>·</b> 8 TOPICS <b>·</b> 2 SLIDES EACH</span><span className="guide-position">SLIDE {String(slideIndex + 1).padStart(2, '0')} / {slides.length}</span></div>
+    <div className="guide-slide">
+      <div className="slide-top"><span>TOPIC {String(slide.topic.number).padStart(2, '0')} / 08 <i/> {slide.topic.title.toUpperCase()}</span><span>SUBTOPIC {slide.index + 1} / 02</span></div>
+      <div className="slide-body">
+        <div className="slide-copy"><div className="slide-number">{String(slide.topic.number).padStart(2, '0')}<span> / 08</span></div><h2>{slide.subtopic.title}</h2><p className="slide-summary">{slide.subtopic.summary}</p><ul className="slide-details">{slide.subtopic.details.map(detail => <li key={detail}><span><Check size={13}/></span>{detail}</li>)}</ul><SourceLinks ids={slide.topic.sourceIds} locator={slide.topic.locator}/></div>
+        <div className="slide-visual"><span className="visual-eyebrow">CHAPTER 01 / KEY FACT</span><div className="visual-graphic"><div className="visual-orbit visual-orbit-a"/><div className="visual-orbit visual-orbit-b"/><div className="visual-main-value">{slide.subtopic.visualValue}</div></div><strong className="visual-label">{slide.subtopic.visualLabel}</strong><div className="visual-facts">{slide.subtopic.visualFacts.map(fact => <div key={fact.label}><strong>{fact.value}</strong><span>{fact.label}</span></div>)}</div><div className="visual-footnote">SUMMARY OF THE CITED CHAPTER TEXT</div></div>
+      </div>
+      <div className="slide-bottom"><span>CHAPTER 1 <i/> SOURCE-REFERENCED STUDY GUIDE</span><div><button aria-label="Previous slide" disabled={slideIndex === 0} onClick={() => move(-1)}><ArrowLeft size={16}/></button><span>{String(slideIndex + 1).padStart(2, '0')} <i>/</i> {slides.length}</span><button aria-label="Next slide" disabled={slideIndex === slides.length - 1} onClick={() => move(1)}><ArrowRight size={16}/></button></div></div>
+    </div>
+    <div className="slide-progress" aria-label={`Slide ${slideIndex + 1} of ${slides.length}`}>{slides.map((item, index) => <button key={`${item.topic.id}-${item.index}`} aria-label={`Go to slide ${index + 1}: ${item.subtopic.title}`} className={`${index === slideIndex ? 'progress-active' : ''} ${index % 2 === 0 ? 'topic-break' : ''}`} onClick={() => setSlideIndex(index)}/>)}</div>
+    <div className="guide-navigation"><button className="outline-button" disabled={slideIndex === 0} onClick={() => move(-1)}><ArrowLeft size={15}/> Previous subtopic</button><span>Topic {slide.topic.number} of 8 · Slide {slide.index + 1} of 2</span><button className="outline-button" disabled={slideIndex === slides.length - 1} onClick={() => move(1)}>Next subtopic <ArrowRight size={15}/></button></div>
+  </section>
+}
+
+function Quiz({ index, selected, setSelected, checked, setChecked, answers, onNext, onRestart, onOpenGuide }: { index: number; selected: number | null; setSelected: (value: number | null) => void; checked: boolean; setChecked: (value: boolean) => void; answers: boolean[]; onNext: () => void; onRestart: () => void; onOpenGuide: (topicNumber: number, subtopicIndex?: number) => void }) {
+  if (index >= questions.length) return <QuizResults answers={answers} onRestart={onRestart} onOpenGuide={onOpenGuide}/>
+  const question: QuizQuestion = questions[index]
+  const topic = topics.find(item => item.id === question.topicId)!
+  const topicQuestion = questions.filter(item => item.topicId === question.topicId).findIndex(item => item.id === question.id) + 1
+  const correct = question.correctIndex === selected
+  return <div className="quiz-layout">
+    <section className="quiz-main">
+      <div className="quiz-topline"><span><span className="quiz-live"/> TOPIC {String(topic.number).padStart(2, '0')} / 08 · QUESTION {topicQuestion} / 2</span><span>{String(index + 1).padStart(2, '0')} <i>/</i> {String(questions.length).padStart(2, '0')}</span></div>
+      <div className="quiz-progress">{topics.map(item => <span key={item.id} className={item.id === topic.id ? 'current' : questions.findIndex(q => q.topicId === item.id) < index ? 'done' : ''}/>)}</div>
+      <div className="question-meta">{topic.title.toUpperCase()} <span>·</span> CHAPTER 1</div><h2 className="question-title">{question.stem}</h2>
+      <div className="answer-list">{question.options.map((option, optionIndex) => <button key={option} disabled={checked} onClick={() => setSelected(optionIndex)} className={`answer-option ${selected === optionIndex ? 'chosen' : ''} ${checked && optionIndex === question.correctIndex ? 'answer-correct' : ''} ${checked && selected === optionIndex && !correct ? 'answer-wrong' : ''}`}><span className="answer-letter">{String.fromCharCode(65 + optionIndex)}</span><span>{option}</span>{checked && optionIndex === question.correctIndex && <Check size={17}/>}</button>)}</div>
+      {checked && <div className={correct ? 'explanation correct-explanation' : 'explanation'}><strong>{correct ? 'That’s right.' : 'Review this point.'}<span>{correct ? 'Correct' : 'Correct answer: ' + question.options[question.correctIndex]}</span></strong><p>{question.explanation}</p><SourceLinks ids={question.sourceIds} locator={topic.locator} compact/></div>}
+      <button className="primary-button quiz-submit" disabled={selected === null && !checked} onClick={() => checked ? onNext() : setChecked(true)}>{checked ? index === questions.length - 1 ? 'See topic results' : 'Next question' : 'Check answer'} <ArrowRight size={16}/></button>
+    </section>
+    <aside className="quiz-aside"><div className="aside-icon"><CircleHelp size={19}/></div><span className="eyebrow">A SOURCE-BASED CHECK</span><h3>Sixteen questions.<br/>Eight topics.</h3><p>Two questions cover each topic in the Chapter 1 overview. Each answer includes an explanation and source locator.</p><div className="aside-fact"><span>01</span><div><strong>Two per topic</strong><small>Format through preparation</small></div></div><div className="aside-fact"><span>02</span><div><strong>See what to revisit</strong><small>Topic results after question 16</small></div></div><div className="aside-note"><Sparkles size={15}/> Read each prompt, then check the explanation.</div></aside>
+  </div>
+}
+
+function QuizResults({ answers, onRestart, onOpenGuide }: { answers: boolean[]; onRestart: () => void; onOpenGuide: (topicNumber: number, subtopicIndex?: number) => void }) {
+  const totalCorrect = answers.filter(Boolean).length
+  const results = topics.map(topic => {
+    const topicQuestions = questions.map((question, index) => ({ question, correct: answers[index] })).filter(item => item.question.topicId === topic.id)
+    const count = topicQuestions.filter(item => item.correct).length
+    const status = count === 2 ? 'strong' : count === 1 ? 'partial' : 'review'
+    return { topic, count, status }
+  })
+  return <div className="results-layout"><section className="results-main"><div className="result-heading"><div className="result-icon"><CheckCircle2 size={27}/></div><span className="eyebrow">CHAPTER 01 / COMPLETE</span><h2>Your results, by topic.</h2><p>You answered <strong>{totalCorrect} of {questions.length}</strong> questions correctly. Each topic has two questions.</p><div className="overall-score"><strong>{Math.round(totalCorrect / questions.length * 100)}<small>%</small></strong><span>OVERALL RECALL</span></div></div>
+      <div className="topic-results">{results.map(({ topic, count, status }) => <article key={topic.id} className={`result-topic ${status}`}><div className="result-topic-title"><span>{String(topic.number).padStart(2, '0')}</span><strong>{topic.title}</strong><span className={`result-status ${status}`}>{status === 'strong' ? '2 of 2 · strong' : status === 'partial' ? '1 of 2 · revisit' : '0 of 2 · review'}</span></div><div className="result-meter" aria-label={`${topic.title}: ${count} of 2 correct`}>{[0, 1].map(part => <span key={part} className={part < count ? status : count === 0 ? 'review-empty' : 'empty'}/>)}</div><button className="result-review" onClick={() => onOpenGuide(topic.number)}>{count === 2 ? 'Review topic' : 'Review this topic'} <ArrowRight size={13}/></button></article>)}</div>
+      <div className="result-legend"><span><i className="legend-green"/> 2 correct</span><span><i className="legend-orange"/> 1 correct</span><span><i className="legend-red"/> 0 correct</span></div><div className="result-actions"><button className="primary-button" onClick={onRestart}><RotateCcw size={15}/> Retake knowledge check</button><button className="text-button" onClick={() => onOpenGuide(1)}>Return to visual guide <ArrowRight size={14}/></button></div>
+    </section><aside className="results-aside"><span className="eyebrow">HOW TO READ THIS</span><h3>One color for each topic.</h3><p>The topic status is based on its two questions. Use it to choose what to review next.</p><div className="result-key"><span className="key-dot green"/><div><strong>Green</strong><small>Both questions correct</small></div></div><div className="result-key"><span className="key-dot orange"/><div><strong>Orange</strong><small>One question correct</small></div></div><div className="result-key"><span className="key-dot red"/><div><strong>Red</strong><small>Neither question correct</small></div></div></aside></div>
 }
