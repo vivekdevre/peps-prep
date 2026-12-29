@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, Headphones, LockKeyhole, Menu, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Stethoscope, Volume2 } from 'lucide-react'
 import { audioAsset, questions, sources, topics, type QuizQuestion, type Topic } from './content/chapter01'
+import { deepDives } from './content/chapter01DeepDive'
 
 type Tab = 'overview' | 'guide' | 'quiz'
 const navItems: { id: Tab; label: string; icon: typeof BookOpen }[] = [
@@ -9,16 +10,30 @@ const navItems: { id: Tab; label: string; icon: typeof BookOpen }[] = [
   { id: 'quiz', label: 'Knowledge check', icon: CircleHelp },
 ]
 const slides = topics.flatMap(topic => topic.subtopics.map((subtopic, index) => ({ topic, subtopic, index })))
+const quizStorageKey = 'peps-prep:chapter-01:quiz:v2'
+type SavedQuiz = { index: number; selected: number | null; checked: boolean; answers: boolean[] }
+const loadQuiz = (): SavedQuiz => {
+  try {
+    const saved = sessionStorage.getItem(quizStorageKey)
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<SavedQuiz>
+      if (Number.isInteger(parsed.index) && Array.isArray(parsed.answers) && parsed.answers.every(value => typeof value === 'boolean')) {
+        return { index: Math.max(0, Math.min(questions.length, parsed.index!)), selected: typeof parsed.selected === 'number' ? parsed.selected : null, checked: parsed.checked === true, answers: parsed.answers.slice(0, questions.length) }
+      }
+    }
+  } catch { /* Start a fresh session when stored progress is invalid. */ }
+  return { index: 0, selected: null, checked: false, answers: [] }
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('overview')
   const [slideIndex, setSlideIndex] = useState(0)
-  const [questionIndex, setQuestionIndex] = useState(0)
-  const [selected, setSelected] = useState<number | null>(null)
-  const [checked, setChecked] = useState(false)
-  const [answers, setAnswers] = useState<boolean[]>([])
+  const [quiz, setQuiz] = useState<SavedQuiz>(loadQuiz)
+  const { index: questionIndex, selected, checked, answers } = quiz
   const [menuOpen, setMenuOpen] = useState(false)
   const [playing, setPlaying] = useState(false)
+  const [deepDiveTopicId, setDeepDiveTopicId] = useState<string | null>(null)
+  useEffect(() => { sessionStorage.setItem(quizStorageKey, JSON.stringify(quiz)) }, [quiz])
   const openGuide = (topicNumber: number, subtopicIndex = 0) => {
     setSlideIndex((topicNumber - 1) * 2 + subtopicIndex)
     setTab('guide')
@@ -28,12 +43,15 @@ export default function App() {
   const advanceQuestion = () => {
     if (selected === null) return
     const nextAnswers = [...answers, selected === questions[questionIndex].correctIndex]
-    setAnswers(nextAnswers)
-    setQuestionIndex(index => index + 1)
-    setSelected(null)
-    setChecked(false)
+    setQuiz({ index: questionIndex + 1, selected: null, checked: false, answers: nextAnswers })
   }
-  const restartQuiz = () => { setQuestionIndex(0); setSelected(null); setChecked(false); setAnswers([]) }
+  const restartQuiz = () => { const fresh = { index: 0, selected: null, checked: false, answers: [] }; setQuiz(fresh); sessionStorage.setItem(quizStorageKey, JSON.stringify(fresh)); setDeepDiveTopicId(null) }
+  const topicStatuses = Object.fromEntries(topics.map(topic => {
+    const answered = questions.map((question, index) => ({ question, correct: answers[index] })).filter(item => item.question.topicId === topic.id && item.correct !== undefined)
+    if (answered.length < 2) return [topic.id, { status: 'unseen', label: answered.length === 1 ? 'In progress' : 'Not checked' }]
+    const correctCount = answered.filter(item => item.correct).length
+    return [topic.id, { status: correctCount === 2 ? 'strong' : correctCount === 1 ? 'partial' : 'review', label: `${correctCount} of 2 correct` }]
+  }))
 
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
@@ -65,14 +83,14 @@ export default function App() {
       <div className="content-wrap">
         <div className="chapter-heading">
           <div className="chapter-kicker"><span>CHAPTER 01</span><i/> EXAM ORIENTATION</div>
-          <h1>{tab === 'overview' ? 'Know the exam. Own the room.' : tab === 'guide' ? 'The chapter, in 16 focused slides.' : questionIndex < questions.length ? 'Check what you know.' : 'Your chapter check-in.'}</h1>
-          <p>{tab === 'overview' ? 'Eight topics from the supplied chapter, with source links at every step.' : tab === 'guide' ? 'Two subtopics per topic, grounded in the chapter and its cited materials.' : questionIndex < questions.length ? 'Two questions for each of the eight chapter topics.' : 'Review your results by chapter topic.'}</p>
+          <h1>{tab === 'overview' ? 'Know the exam. Own the room.' : tab === 'guide' ? deepDiveTopicId ? 'Dive deep into Chapter 1.' : 'The chapter, in 16 focused slides.' : questionIndex < questions.length ? 'Check what you know.' : 'Your chapter check-in.'}</h1>
+          <p>{tab === 'overview' ? 'Eight topics from the supplied chapter, with source links at every step.' : tab === 'guide' ? deepDiveTopicId ? 'Detailed reading notes based on the supplied chapter.' : 'Two subtopics per topic, grounded in the chapter and its cited materials.' : questionIndex < questions.length ? 'Your answers stay in this browser tab session.' : 'Review your results by chapter topic.'}</p>
         </div>
         <div className="tab-row" role="tablist" aria-label="Chapter study formats">{navItems.map(item => { const Icon = item.icon; return <button role="tab" aria-selected={tab === item.id} key={item.id} className={tab === item.id ? 'tab active-tab' : 'tab'} onClick={() => chooseTab(item.id)}><Icon size={16}/>{item.label}</button> })}</div>
 
         {tab === 'overview' && <Overview onOpenGuide={openGuide} playing={playing} setPlaying={setPlaying}/>}
-        {tab === 'guide' && <VisualGuide slideIndex={slideIndex} setSlideIndex={setSlideIndex}/>}
-        {tab === 'quiz' && <Quiz index={questionIndex} selected={selected} setSelected={setSelected} checked={checked} setChecked={setChecked} answers={answers} onNext={advanceQuestion} onRestart={restartQuiz} onOpenGuide={openGuide}/>}
+        {tab === 'guide' && <VisualGuide slideIndex={slideIndex} setSlideIndex={setSlideIndex} deepDiveTopicId={deepDiveTopicId} setDeepDiveTopicId={setDeepDiveTopicId} topicStatuses={topicStatuses}/>}
+        {tab === 'quiz' && <Quiz index={questionIndex} selected={selected} setSelected={value => setQuiz(current => ({ ...current, selected: value }))} checked={checked} setChecked={value => setQuiz(current => ({ ...current, checked: value }))} answers={answers} onNext={advanceQuestion} onRestart={restartQuiz} onOpenGuide={openGuide}/ >}
       </div>
       <footer className="page-footer"><span>PEPS PREP <i/> CHAPTER 01</span><span>Study source: supplied Chapter 1, current as of Aug 2026–May 2027.</span></footer>
     </main>
@@ -112,7 +130,7 @@ function TopicCard({ topic, onOpenGuide }: { topic: Topic; onOpenGuide: (topicNu
 
 function AudioLesson({ playing, setPlaying }: { playing: boolean; setPlaying: (playing: boolean) => void }) {
   const audio = useRef<HTMLAudioElement>(null)
-  const [position, setPosition] = useState(() => Number(window.localStorage.getItem('peps-prep:chapter-01-audio-position') || 0))
+  const [position, setPosition] = useState(() => Number(window.sessionStorage.getItem('peps-prep:chapter-01-audio-position') || 0))
   const [duration, setDuration] = useState(0)
   const [rate, setRate] = useState(1)
   useEffect(() => () => { audio.current?.pause(); setPlaying(false) }, [setPlaying])
@@ -126,26 +144,41 @@ function AudioLesson({ playing, setPlaying }: { playing: boolean; setPlaying: (p
   return <section className="audio-panel" aria-label="Chapter audio lesson">
     <div className="audio-panel-heading"><span className="audio-icon"><Headphones size={17}/></span><div><span className="eyebrow">LISTEN TO CHAPTER 01</span><strong>Prefer to listen? The chapter audio is here.</strong></div><span className="audio-estimate">NARRATED CHAPTER</span></div>
     <div className="audio-player-row"><button className="play-button" aria-label={playing ? 'Pause chapter audio' : 'Play chapter audio'} onClick={toggle}>{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}</button><div className="audio-timeline"><div className="player-time"><span>{format(position)}</span><span>{format(duration)}</span></div><input aria-label="Audio position" type="range" min="0" max={duration || 1} value={Math.min(position, duration || 1)} onChange={event => { const value = Number(event.target.value); setPosition(value); if (audio.current) audio.current.currentTime = value }}/></div><button className="speed-button" onClick={changeRate} aria-label={`Playback speed ${rate} times`}>{rate}×</button><Volume2 className="volume-icon" size={16}/></div>
-    <audio ref={audio} preload="metadata" src={`${import.meta.env.BASE_URL}${audioAsset}`} onLoadedMetadata={event => { setDuration(event.currentTarget.duration); event.currentTarget.currentTime = position }} onTimeUpdate={event => { const value = event.currentTarget.currentTime; setPosition(value); window.localStorage.setItem('peps-prep:chapter-01-audio-position', String(value)) }} onEnded={() => setPlaying(false)}/>
+    <audio ref={audio} preload="metadata" src={`${import.meta.env.BASE_URL}${audioAsset}`} onLoadedMetadata={event => { setDuration(event.currentTarget.duration); event.currentTarget.currentTime = position }} onTimeUpdate={event => { const value = event.currentTarget.currentTime; setPosition(value); window.sessionStorage.setItem('peps-prep:chapter-01-audio-position', String(value)) }} onEnded={() => setPlaying(false)}/>
   </section>
 }
 
-function VisualGuide({ slideIndex, setSlideIndex }: { slideIndex: number; setSlideIndex: (index: number) => void }) {
+function VisualGuide({ slideIndex, setSlideIndex, deepDiveTopicId, setDeepDiveTopicId, topicStatuses }: { slideIndex: number; setSlideIndex: (index: number) => void; deepDiveTopicId: string | null; setDeepDiveTopicId: (id: string | null) => void; topicStatuses: Record<string, { status: string; label: string }> }) {
   const slide = slides[slideIndex]
   const move = (direction: number) => setSlideIndex(Math.max(0, Math.min(slides.length - 1, slideIndex + direction)))
+  if (deepDiveTopicId) {
+    const topic = topics.find(item => item.id === deepDiveTopicId) ?? slide.topic
+    return <DeepDiveView topic={topic} status={topicStatuses[topic.id]} onBack={() => setDeepDiveTopicId(null)}/>
+  }
   return <section className="guide-view">
     <div className="guide-toolbar"><span><span className="deck-dot"/> VISUAL GUIDE <b>·</b> 8 TOPICS <b>·</b> 2 SLIDES EACH</span><span className="guide-position">SLIDE {String(slideIndex + 1).padStart(2, '0')} / {slides.length}</span></div>
     <div className="guide-slide">
-      <div className="slide-top"><span>TOPIC {String(slide.topic.number).padStart(2, '0')} / 08 <i/> {slide.topic.title.toUpperCase()}</span><span>SUBTOPIC {slide.index + 1} / 02</span></div>
+      <div className="slide-top"><span>TOPIC {String(slide.topic.number).padStart(2, '0')} / 08 <i/> {slide.topic.title.toUpperCase()}</span><span className={`guide-topic-status ${topicStatuses[slide.topic.id]?.status ?? 'unseen'}`}><span className="key-dot"/>{topicStatuses[slide.topic.id]?.label ?? 'Not checked'}</span></div>
       <div className="slide-body">
         <div className="slide-copy"><div className="slide-number">{String(slide.topic.number).padStart(2, '0')}<span> / 08</span></div><h2>{slide.subtopic.title}</h2><p className="slide-summary">{slide.subtopic.summary}</p><ul className="slide-details">{slide.subtopic.details.map(detail => <li key={detail}><span><Check size={13}/></span>{detail}</li>)}</ul><SourceLinks ids={slide.topic.sourceIds} locator={slide.topic.locator}/></div>
         <div className="slide-visual"><span className="visual-eyebrow">CHAPTER 01 / KEY FACT</span><div className="visual-graphic"><div className="visual-orbit visual-orbit-a"/><div className="visual-orbit visual-orbit-b"/><div className="visual-main-value">{slide.subtopic.visualValue}</div></div><strong className="visual-label">{slide.subtopic.visualLabel}</strong><div className="visual-facts">{slide.subtopic.visualFacts.map(fact => <div key={fact.label}><strong>{fact.value}</strong><span>{fact.label}</span></div>)}</div><div className="visual-footnote">SUMMARY OF THE CITED CHAPTER TEXT</div></div>
       </div>
       <div className="slide-bottom"><span>CHAPTER 1 <i/> SOURCE-REFERENCED STUDY GUIDE</span><div><button aria-label="Previous slide" disabled={slideIndex === 0} onClick={() => move(-1)}><ArrowLeft size={16}/></button><span>{String(slideIndex + 1).padStart(2, '0')} <i>/</i> {slides.length}</span><button aria-label="Next slide" disabled={slideIndex === slides.length - 1} onClick={() => move(1)}><ArrowRight size={16}/></button></div></div>
     </div>
-    <div className="slide-progress" aria-label={`Slide ${slideIndex + 1} of ${slides.length}`}>{slides.map((item, index) => <button key={`${item.topic.id}-${item.index}`} aria-label={`Go to slide ${index + 1}: ${item.subtopic.title}`} className={`${index === slideIndex ? 'progress-active' : ''} ${index % 2 === 0 ? 'topic-break' : ''}`} onClick={() => setSlideIndex(index)}/>)}</div>
-    <div className="guide-navigation"><button className="outline-button" disabled={slideIndex === 0} onClick={() => move(-1)}><ArrowLeft size={15}/> Previous subtopic</button><span>Topic {slide.topic.number} of 8 · Slide {slide.index + 1} of 2</span><button className="outline-button" disabled={slideIndex === slides.length - 1} onClick={() => move(1)}>Next subtopic <ArrowRight size={15}/></button></div>
+    <div className="slide-progress" aria-label={`Slide ${slideIndex + 1} of ${slides.length}`}>{slides.map((item, index) => <button key={`${item.topic.id}-${item.index}`} aria-label={`Go to slide ${index + 1}: ${item.subtopic.title}`} className={`${index === slideIndex ? 'progress-active' : ''} ${index % 2 === 0 ? 'topic-break' : ''} ${topicStatuses[item.topic.id]?.status ?? 'unseen'}`} onClick={() => setSlideIndex(index)}/>)}</div>
+    <div className="guide-navigation"><button className="outline-button" disabled={slideIndex === 0} onClick={() => move(-1)}><ArrowLeft size={15}/> Previous subtopic</button><button className="dive-button" onClick={() => setDeepDiveTopicId(slide.topic.id)}><BookOpen size={14}/> Dive deep</button><button className="outline-button" disabled={slideIndex === slides.length - 1} onClick={() => move(1)}>Next subtopic <ArrowRight size={15}/></button></div>
+    <div className="guide-status-legend"><span>Quiz status:</span><span><i className="key-dot green"/> 2 correct</span><span><i className="key-dot orange"/> 1 correct</span><span><i className="key-dot red"/> 0 correct</span><span><i className="key-dot neutral"/> Not completed</span></div>
   </section>
+}
+
+function DeepDiveView({ topic, status, onBack }: { topic: Topic; status: { status: string; label: string }; onBack: () => void }) {
+  const deepDive = deepDives[topic.id]
+  return <article className="deep-dive">
+    <div className="deep-dive-top"><button className="outline-button" onClick={onBack}><ArrowLeft size={15}/> Back to visual guide</button><span className={`deep-dive-status ${status.status}`}><span className="key-dot"/>{status.label}</span></div>
+    <header><span className="eyebrow">TOPIC {String(topic.number).padStart(2, '0')} / 08 · CHAPTER 1</span><h2>{topic.title}</h2><p>{deepDive.introduction}</p></header>
+    {deepDive.sections.map(section => <section className="deep-dive-section" key={section.title}><h3>{section.title}</h3>{section.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</section>)}
+    <SourceLinks ids={topic.sourceIds} locator={topic.locator}/>
+  </article>
 }
 
 function Quiz({ index, selected, setSelected, checked, setChecked, answers, onNext, onRestart, onOpenGuide }: { index: number; selected: number | null; setSelected: (value: number | null) => void; checked: boolean; setChecked: (value: boolean) => void; answers: boolean[]; onNext: () => void; onRestart: () => void; onOpenGuide: (topicNumber: number, subtopicIndex?: number) => void }) {
